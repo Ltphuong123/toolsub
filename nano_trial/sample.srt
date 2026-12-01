@@ -1,0 +1,15 @@
+1
+00:00:00,500 --> 00:00:04,500
+Xin chào, chúc bạn một ngày thật bình yên.
+
+2
+00:00:05,000 --> 00:00:09,000
+Mỗi ngày là một câu chuyện mới.
+
+3
+00:00:09,500 --> 00:00:14,500
+Hãy cùng lắng nghe những điều giản dị quanh mình.
+
+4
+00:00:15,000 --> 00:00:19,000
+Cảm ơn bạn đã dành thời gian lắng nghe.

@@ -36,7 +36,24 @@ $env:TORCH_COMPILE_DISABLE = '1'
 # Leave room for the Windows desktop and avoid the driver's slow shared-RAM fallback.
 $env:VOXCPM_GPU_MEMORY_FRACTION = '0.85'
 $env:VOXCPM_RELEASE_CUDA_CACHE = '1'
+$env:VOXCPM_CUDA_CACHE_MODE = 'adaptive'
 $env:VOXCPM_ASR_DEVICE = 'cpu'
+# Load the model and prepare the selected read mode while the user opens the UI.
+$env:VOXCPM_PRELOAD = '1'
+$env:VOXCPM_PRELOAD_SETTINGS = Join-Path $projectDir 'data\voice_studio\srt\settings.json'
+# Checkpoint weights replace these parameters; skip only redundant random init.
+$env:VOXCPM_FAST_WEIGHT_INIT = '1'
+# Reuse reference features on CPU; retain full cloning and all inference steps.
+$env:VOXCPM_PROMPT_CACHE_SIZE = '16'
+$env:VOXCPM_CUDA_ESTIMATOR_GRAPH = '1'
+$env:VOXCPM_CUDA_TOKEN_GRAPHS = '1'
+$env:VOXCPM_CUDA_CFM_GRAPH = '1'
+$env:VOXCPM_ASYNC_INFERENCE = '1'
+# Short cues need no attention over the masked remainder of the 8192-slot cache.
+# Storage and the full original generation/context limit remain available.
+$env:VOXCPM_CUDA_KV_WINDOW = '4096'
+# Return denoiser weights to RAM so later long reads retain enough GPU memory.
+$env:VOXCPM_OFFLOAD_DENOISER = '1'
 
 $server = Start-Process -FilePath $pythonExe -ArgumentList @(
     '-u', 'app.py', '--host', '127.0.0.1', '--port', "$Port",

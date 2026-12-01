@@ -4,17 +4,22 @@ import sys
 import logging
 import random
 import time
+import json
 import numpy as np
 import torch
 import gradio as gr
-from typing import Optional, Tuple
-from funasr import AutoModel
+from typing import TYPE_CHECKING, Optional, Tuple
 from pathlib import Path
+
+if TYPE_CHECKING:
+    from funasr import AutoModel
 
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 import voxcpm
 from voxcpm.model.utils import resolve_runtime_device
+from voxcpm.utils.cuda_memory import release_cuda_cache
+from voxcpm.utils.preparation import ModelPreparation, serialized_inference
 
 logging.basicConfig(
     level=logging.INFO,
@@ -242,11 +247,14 @@ class VoxCPMDemo:
         self.asr_device = os.environ.get(
             "VOXCPM_ASR_DEVICE", "cuda:0" if self.device.startswith("cuda") else "cpu"
         )
-        self.asr_model: Optional[AutoModel] = None
+        self.asr_model: Optional["AutoModel"] = None
 
         self.voxcpm_model: Optional[voxcpm.VoxCPM] = None
+        self._token_graphs = []
         self._model_id = model_id
+        self.preparation = ModelPreparation()
 
+    @serialized_inference
     def get_or_load_voxcpm(self) -> voxcpm.VoxCPM:
         if self.voxcpm_model is not None:
             return self.voxcpm_model
@@ -255,15 +263,95 @@ class VoxCPMDemo:
             self._model_id,
             optimize=self.optimize,
             device=self.device,
+            prompt_cache_size=int(os.environ.get("VOXCPM_PROMPT_CACHE_SIZE", "0")),
+            lazy_denoiser=True,
+            # Retain the original VAE/kernel warmup before encoding references.
+            # Moving it after encoding changes floating-point execution enough
+            # to alter autoregressive speech; the regression compares raw WAVs.
+            warmup=True,
         )
+        if self.device.startswith("cuda") and os.environ.get("VOXCPM_CUDA_ESTIMATOR_GRAPH") == "1":
+            from voxcpm.utils.cuda_graph import GraphedEstimator
+
+            estimator = self.voxcpm_model.tts_model.feat_decoder.estimator
+            estimator.forward = GraphedEstimator(estimator.forward)
+        if self.device.startswith("cuda") and os.environ.get("VOXCPM_CUDA_TOKEN_GRAPHS") == "1":
+            from voxcpm.utils.cuda_graph import GraphedEstimator
+
+            tts = self.voxcpm_model.tts_model
+            tts.inference_kv_window = max(0, int(os.environ.get("VOXCPM_CUDA_KV_WINDOW", "0")))
+            # KV buffers keep their addresses across fill_caches(); the Python
+            # position counters still advance in the original inference loop.
+            tts.base_lm.forward_step = GraphedEstimator(tts.base_lm.forward_step, name="Base LM",
+                                                      context_key=lambda: tts.base_lm.kv_cache.attention_length)
+            tts.residual_lm.forward_step = GraphedEstimator(tts.residual_lm.forward_step, name="Residual LM",
+                                                          context_key=lambda: tts.residual_lm.kv_cache.attention_length)
+            tts.feat_encoder.forward = GraphedEstimator(
+                tts.feat_encoder.forward, name="Single-patch encoder",
+                capture_condition=lambda value: value.ndim == 4 and value.shape[1] == 1,
+            )
+            self._token_graphs = [tts.base_lm.forward_step, tts.residual_lm.forward_step, tts.feat_encoder.forward]
+        if self.device.startswith("cuda") and os.environ.get("VOXCPM_CUDA_CFM_GRAPH") == "1":
+            from voxcpm.utils.cfm_graph import GraphedCFMSolver
+            from voxcpm.utils.cuda_graph import GraphedEstimator
+
+            decoder = self.voxcpm_model.tts_model.feat_decoder
+            decoder.inference_time_grid_cache = {}
+            child = decoder.estimator.forward
+            child = child if isinstance(child, GraphedEstimator) else None
+            decoder.solve_euler = GraphedCFMSolver(decoder.solve_euler, estimator_graph=child)
+            self._token_graphs.append(decoder.solve_euler)
+            if child is not None:
+                self._token_graphs.append(child)
+        if self.device.startswith("cuda"):
+            self.voxcpm_model.tts_model.async_inference = os.environ.get("VOXCPM_ASYNC_INFERENCE") == "1"
+            if self.voxcpm_model.denoiser is not None:
+                self.voxcpm_model.denoiser.offload_after_use = os.environ.get("VOXCPM_OFFLOAD_DENOISER") == "1"
         if self.release_cuda_cache and self.device.startswith("cuda"):
             torch.cuda.empty_cache()
         logger.info("Model loaded successfully.")
         return self.voxcpm_model
 
-    def get_or_load_asr_model(self) -> AutoModel:
+    def prepare_for_reading(self):
+        model = self.get_or_load_voxcpm()
+        self.preparation.update("warming", "Đang chuẩn bị giọng mẫu và CUDA Graph…")
+        settings, voice, reference = {}, {}, None
+        settings_path = Path(os.environ.get("VOXCPM_PRELOAD_SETTINGS", Path(__file__).parent / "data/voice_studio/srt/settings.json"))
+        try:
+            value = json.loads(settings_path.read_text(encoding="utf-8"))
+            settings = value if isinstance(value, dict) else {}
+            voice_id = settings.get("voice_id", "")
+            if re.fullmatch(r"[a-f0-9]{32}", voice_id):
+                directory = settings_path.parent.parent / "voices" / voice_id
+                candidate = directory / "reference.wav"
+                if directory.resolve() == directory.absolute() and candidate.is_file():
+                    value = json.loads((directory / "voice.json").read_text(encoding="utf-8"))
+                    voice = value if isinstance(value, dict) else {}
+                    reference = str(candidate)
+        except (OSError, ValueError, TypeError):
+            logger.info("No saved SRT voice available for background preparation")
+        mode = settings.get("read_mode", "faithful")
+        steps = {"fast": 4, "balanced": 6, "faithful": 10}.get(mode, 10)
+        prompt = voice.get("transcript", "") if mode != "fast" else ""
+        kwargs = self._build_generate_kwargs(
+            final_text="Xin chào.", audio_path=reference, prompt_text_clean=prompt or None,
+            cfg_value_input=float(settings.get("cfg_value", 2)), do_normalize=False, denoise=False,
+            inference_timesteps=steps, seed=42,
+        )
+        # Only this discarded warmup is bounded. Actual requests retain every
+        # original word, generation limit, seed and inference step.
+        kwargs.update(max_len=4, min_len=2, retry_badcase=False)
+        device_ids = [torch.device(self.device).index or 0] if self.device.startswith("cuda") else []
+        with torch.random.fork_rng(devices=device_ids):
+            model.generate(**kwargs)
+        if self.device.startswith("cuda"):
+            torch.cuda.synchronize(self.device)
+        logger.info("Background preparation complete (%s, %d steps)", mode, steps)
+
+    def get_or_load_asr_model(self) -> "AutoModel":
         if self.asr_model is not None:
             return self.asr_model
+        from funasr import AutoModel
         logger.info(f"Loading ASR model: {self.asr_model_id} on device: {self.asr_device}")
         self.asr_model = AutoModel(
             model=self.asr_model_id,
@@ -310,6 +398,7 @@ class VoxCPMDemo:
             generate_kwargs["prompt_text"] = prompt_text_clean
         return generate_kwargs
 
+    @serialized_inference
     def generate_tts_audio(
         self,
         text_input: str,
@@ -356,13 +445,39 @@ class VoxCPMDemo:
             seed=seed,
         )
         started = time.perf_counter()
-        if self.release_cuda_cache and self.device.startswith("cuda"):
+        adaptive_cache = os.environ.get("VOXCPM_CUDA_CACHE_MODE") == "adaptive"
+        release_cuda_cache(self.device, enabled=self.release_cuda_cache, adaptive=adaptive_cache, force=denoise)
+        paused_graphs = False
+        def pause_token_graphs():
+            nonlocal paused_graphs
+            paused_graphs = True
+            torch.cuda.synchronize(self.device)
+            for graph in self._token_graphs:
+                graph.pause()
             torch.cuda.empty_cache()
+
         try:
-            wav = current_model.generate(**generate_kwargs)
+            if denoise and self._token_graphs:
+                pause_token_graphs()
+            retry_without_graphs = False
+            try:
+                wav = current_model.generate(**generate_kwargs)
+            except torch.cuda.OutOfMemoryError:
+                if paused_graphs or not self._token_graphs:
+                    raise
+                retry_without_graphs = True
+            if retry_without_graphs:
+                # Retry outside the exception handler so failed-call tensors can
+                # be released. Keep the same seed and every quality parameter.
+                pause_token_graphs()
+                logger.warning("Retrying with token graph workspaces released; quality settings unchanged")
+                wav = current_model.generate(**generate_kwargs)
         finally:
+            if paused_graphs:
+                for graph in self._token_graphs:
+                    graph.resume()
             if self.release_cuda_cache and self.device.startswith("cuda"):
-                torch.cuda.empty_cache()
+                release_cuda_cache(self.device, enabled=True, adaptive=adaptive_cache, force=denoise or paused_graphs)
                 logger.info(
                     "CUDA allocated=%.0f MiB reserved=%.0f MiB; generation=%.2fs",
                     torch.cuda.memory_allocated(self.device) / 2**20,
@@ -370,6 +485,7 @@ class VoxCPMDemo:
                     time.perf_counter() - started,
                 )
         last_successful_seed = getattr(current_model.tts_model, "last_successful_seed", seed)
+        self.preparation.update("ready", "Mô hình và CUDA Graph đã sẵn sàng.")
         return (current_model.tts_model.sample_rate, wav, last_successful_seed)
 
 
@@ -595,7 +711,12 @@ def run_demo(
         i18n=I18N,
         theme=_APP_THEME,
         css=_CUSTOM_CSS,
+        prevent_thread_lock=True,
     )
+    interface.app.add_api_route("/runtime/status", demo.preparation.status, methods=["GET"])
+    if os.environ.get("VOXCPM_PRELOAD") == "1":
+        demo.preparation.start(demo.prepare_for_reading)
+    interface.block_thread()
 
 
 if __name__ == "__main__":

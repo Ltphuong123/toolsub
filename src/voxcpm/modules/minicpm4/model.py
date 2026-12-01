@@ -203,8 +203,12 @@ class MiniCPMAttention(nn.Module):
         # ref: https://github.com/pytorch/pytorch/issues/163597
         # there is a bug in MPS for non-contiguous tensors, so we need to make them contiguous
         query_states = query_states.contiguous()
-        key_cache = key_cache.contiguous()
-        value_cache = value_cache.contiguous()
+        # CUDA SDPA accepts strided head dimensions with contiguous features.
+        # A bounded view would otherwise copy both KV tensors at every layer
+        # and token. Keep the original contiguous workaround on other devices.
+        if key_cache.device.type != "cuda":
+            key_cache = key_cache.contiguous()
+            value_cache = value_cache.contiguous()
         attn_output = torch.nn.functional.scaled_dot_product_attention(
             query_states,
             key_cache,

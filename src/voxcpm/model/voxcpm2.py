@@ -45,6 +45,8 @@ from ..modules.layers.lora import apply_lora_to_named_linear_modules
 from ..modules.locdit import CfmConfig, UnifiedCFM, VoxCPMLocDiTV2
 from ..modules.locenc import VoxCPMLocEnc
 from ..modules.minicpm4 import MiniCPM4Config, MiniCPMModel
+from ..utils.async_inference import create_async_inference_state
+from ..utils.weight_init import CheckpointInitialization, assign_inference_weights
 from .utils import (
     apply_generation_seed,
     get_dtype,
@@ -169,6 +171,7 @@ class VoxCPM2Model(nn.Module):
         self.feat_dim = config.feat_dim
         self.patch_size = config.patch_size
         self.device = resolve_runtime_device(device, config.device)
+        self.async_inference = False
         self.config.device = self.device
         resolved_dtype = pick_runtime_dtype(self.device, self.config.dtype)
         if resolved_dtype != self.config.dtype:
@@ -1067,6 +1070,11 @@ class VoxCPM2Model(nn.Module):
         )
         self.base_lm.kv_cache.fill_caches(kv_cache_tuple)
 
+        # Storage addresses remain stable for CUDA Graphs. Only omit future
+        # masked slots; reserve every position the original loop can reach.
+        kv_window = getattr(self, "inference_kv_window", 0) if not streaming and feat.is_cuda else 0
+        self.base_lm.kv_cache.bound_attention(T + max_len, minimum=kv_window)
+
         enc_outputs = self.fsq_layer(enc_outputs) * feat_mask.unsqueeze(-1) + enc_outputs * text_mask.unsqueeze(-1)
         lm_hidden = enc_outputs[:, -1, :]
 
@@ -1078,9 +1086,18 @@ class VoxCPM2Model(nn.Module):
             is_causal=True,
         )
         self.residual_lm.kv_cache.fill_caches(residual_kv_cache_tuple)
+        self.residual_lm.kv_cache.bound_attention(T + max_len, minimum=kv_window)
         residual_hidden = residual_enc_outputs[:, -1, :]
 
+        async_state = create_async_inference_state(
+            enabled=getattr(self, "async_inference", False), streaming=streaming, device=lm_hidden.device,
+        )
         for i in tqdm(range(max_len)):
+            if async_state is not None:
+                # Stop depends on the current LM state, so its transfer can
+                # finish while the independent current-patch work is queued.
+                stop_value = self.stop_head(self.stop_actn(self.stop_proj(lm_hidden))).argmax(dim=-1)[0]
+                async_state.queue_stop(stop_value)
             dit_hidden_1 = self.lm_to_dit_proj(lm_hidden)  # [b, h_dit]
             dit_hidden_2 = self.res_to_dit_proj(residual_hidden)  # [b, h_dit]
             dit_hidden = torch.cat((dit_hidden_1, dit_hidden_2), dim=-1)
@@ -1110,18 +1127,29 @@ class VoxCPM2Model(nn.Module):
                 if len(pred_feat_seq) > streaming_prefix_len:
                     pred_feat_seq = pred_feat_seq[-streaming_prefix_len:]
 
-            stop_flag = self.stop_head(self.stop_actn(self.stop_proj(lm_hidden))).argmax(dim=-1)[0].cpu().item()
+            if async_state is not None:
+                stop_flag = async_state.wait_stop()
+            else:
+                stop_flag = self.stop_head(self.stop_actn(self.stop_proj(lm_hidden))).argmax(dim=-1)[0].cpu().item()
             if i > min_len and stop_flag == 1:
                 break
 
+            base_position = (
+                async_state.base_step(self.base_lm.kv_cache.step()) if async_state is not None
+                else torch.tensor([self.base_lm.kv_cache.step()], device=curr_embed.device)
+            )
             lm_hidden = self.base_lm.forward_step(
-                curr_embed[:, 0, :], torch.tensor([self.base_lm.kv_cache.step()], device=curr_embed.device)
+                curr_embed[:, 0, :], base_position
             ).clone()
 
             lm_hidden = self.fsq_layer(lm_hidden)
             curr_residual_input = self.fusion_concat_proj(torch.cat((lm_hidden, curr_embed[:, 0, :]), dim=-1))
+            residual_position = (
+                async_state.residual_step(self.residual_lm.kv_cache.step()) if async_state is not None
+                else torch.tensor([self.residual_lm.kv_cache.step()], device=curr_embed.device)
+            )
             residual_hidden = self.residual_lm.forward_step(
-                curr_residual_input, torch.tensor([self.residual_lm.kv_cache.step()], device=curr_embed.device)
+                curr_residual_input, residual_position
             ).clone()
 
         if not streaming:
@@ -1162,19 +1190,13 @@ class VoxCPM2Model(nn.Module):
             raise FileNotFoundError(
                 f"AudioVAE checkpoint not found. Expected either {audiovae_safetensors_path} or {audiovae_pth_path}"
             )
-        model = cls(config, tokenizer, audio_vae, lora_config, device=device)
-        if not training:
-            lm_dtype = get_dtype(model.config.dtype)
-            model = model.to(lm_dtype)
-        else:  # training mode
-            for name, param in model.named_parameters():
-                if "audio_vae" in name:  # freeze VAE weights
-                    param.requires_grad = False
-                    continue
-                if lora_config is not None:
-                    if "lora" not in name:  # freeze non-LoRA weights
-                        param.requires_grad = False
-        model.audio_vae = model.audio_vae.to(torch.float32)
+        deferred_init = None
+        if not training and lora_config is None and os.environ.get("VOXCPM_FAST_WEIGHT_INIT") == "1":
+            deferred_init = CheckpointInitialization()
+            with deferred_init:
+                model = cls(config, tokenizer, audio_vae, lora_config, device=device)
+        else:
+            model = cls(config, tokenizer, audio_vae, lora_config, device=device)
 
         # Try to load from safetensors first, fallback to pytorch_model.bin
         safetensors_path = os.path.join(path, "model.safetensors")
@@ -1197,9 +1219,31 @@ class VoxCPM2Model(nn.Module):
         for kw, val in vae_state_dict.items():
             model_state_dict[f"audio_vae.{kw}"] = val
 
+        complete_checkpoint = False
+        if deferred_init is not None:
+            complete_checkpoint = deferred_init.prepare_for_load(model, model_state_dict)
+        assigned_checkpoint = False
+        if not training:
+            lm_dtype = get_dtype(model.config.dtype)
+            if complete_checkpoint and torch.device(model.device).type == "cuda":
+                assign_inference_weights(model, model_state_dict, lm_dtype)
+                assigned_checkpoint = True
+            else:
+                model = model.to(lm_dtype)
+        else:  # training mode
+            for name, param in model.named_parameters():
+                if "audio_vae" in name:  # freeze VAE weights
+                    param.requires_grad = False
+                    continue
+                if lora_config is not None:
+                    if "lora" not in name:  # freeze non-LoRA weights
+                        param.requires_grad = False
+        model.audio_vae = model.audio_vae.to(torch.float32)
+
         # LoRALinear keeps weight/bias compatible with nn.Linear but adds
         # lora_A/lora_B, which are absent from base pretrained checkpoints.
-        model.load_state_dict(model_state_dict, strict=False)
+        if not assigned_checkpoint:
+            model.load_state_dict(model_state_dict, strict=False)
         if training:
             return model
         return model.to(model.device).eval().optimize(disable=not optimize)

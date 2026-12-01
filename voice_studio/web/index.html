@@ -6,11 +6,19 @@
   <meta name="theme-color" content="#204b3e">
   <title>Giọng Nhà — Giọng của bạn, câu chuyện của bạn</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" defer></script>
+  <link rel="stylesheet" href="/styles.css?v=cleanup-1">
+  <link rel="stylesheet" href="/studio.css?v=cleanup-1">
+  <link rel="stylesheet" href="/video-subtitles.css?v=3">
+  <script src="/app.js?v=video-subs-1" defer></script>
+  <script src="/srt.js?v=cleanup-1" defer></script>
+  <script src="/playback.js?v=srt-speech-1" defer></script>
+  <script src="/workspace.js?v=workspace-1" defer></script>
+  <script src="/video-subtitles.js?v=5" defer></script>
 </head>
 <body>
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
     <symbol id="icon-wave" viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></symbol>
     <symbol id="icon-text" viewBox="0 0 24 24"><path d="M5 5h14M12 5v14m-4 0h8M5 9V5m14 4V5"/></symbol>
     <symbol id="icon-library" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="11" y="4" width="5" height="16" rx="1.5"/><path d="m18 5 3 14"/></symbol>
@@ -20,12 +28,18 @@
     <symbol id="icon-spark" viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/></symbol>
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></symbol>
+    <symbol id="icon-subtitles" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h4m3 0h3M7 15h2m3 0h5"/></symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 8V5h7l2 3h9v12H3V8Z"/></symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   </svg>
   <aside class="sidebar">
-    <a class="brand" href="#read" aria-label="Giọng Nhà, trang chính"><span class="brand-mark"><svg><use href="#icon-wave"/></svg></span><span>Giọng Nhà<span class="brand-caption">MỖI GIỌNG MỘT CÂU CHUYỆN</span></span></a>
-    <div class="nav-label">KHÔNG GIAN CỦA BẠN</div>
+    <a class="brand" href="#read" aria-label="Giọng Nhà, trang chính"><span class="brand-mark"><svg><use href="#icon-wave"/></svg></span><span>Giọng Nhà<span class="brand-caption">VOICE STUDIO</span></span></a>
+    <div class="nav-label">KHÔNG GIAN LÀM VIỆC</div>
     <nav aria-label="Điều hướng chính">
       <a class="nav-item active" href="#read" data-page="read"><svg><use href="#icon-text"/></svg>Đọc văn bản</a>
+      <a class="nav-item" href="#srt" data-page="srt"><svg><use href="#icon-subtitles"/></svg>Đọc phụ đề SRT</a>
+      <a class="nav-item" href="#video-subs" data-page="video-subs"><svg><use href="#icon-subtitles"/></svg>Tách phụ đề video</a>
       <a class="nav-item" href="#library" data-page="library"><svg><use href="#icon-library"/></svg>Thư viện giọng<span class="nav-count" id="voice-count">0</span></a>
       <a class="nav-item" href="#create" data-page="create"><svg><use href="#icon-plus"/></svg>Tạo giọng mới</a>
     </nav>
@@ -33,18 +47,19 @@
     <div class="local-status"><span class="status-dot"></span><div>Không gian riêng của bạn<small>Giọng được lưu trên máy này</small></div></div>
   </aside>
   <main>
-    <header class="topbar"><span>PHÒNG THU CỦA BẠN</span><span class="topbar-badge"><span class="status-dot"></span>VoxCPM2 · Chạy trên máy</span></header>
+    <header class="topbar"><span>Không gian giọng nói <span class="topbar-divider">/</span> <strong id="workspace-page-name">Đọc văn bản</strong></span><span class="topbar-badge"><span class="status-dot"></span>VoxCPM2 · Chạy trên máy</span></header>
 
     <section id="page-read" class="page active" aria-labelledby="read-title">
-      <div class="page-heading"><div><span class="eyebrow">TỪ CON CHỮ ĐẾN ÂM THANH</span><h1 id="read-title">Để câu chữ cất lời.</h1><p>Chọn một giọng quen, viết điều muốn nói. Phần còn lại để Giọng Nhà.</p></div><a class="button button-light" href="#create"><svg><use href="#icon-plus"/></svg>Tạo giọng mới</a></div>
+      <div class="page-heading"><div><span class="eyebrow">VĂN BẢN THÀNH GIỌNG NÓI</span><h1 id="read-title">Đọc văn bản</h1><p>Soạn nội dung, chọn giọng và tạo bản đọc của bạn.</p></div><a class="button button-light" href="#create"><svg><use href="#icon-plus"/></svg>Tạo giọng mới</a></div>
       <div class="read-grid">
         <section class="panel editor-panel">
           <div class="panel-heading"><h2>Nội dung cần đọc</h2><button class="text-button" id="fill-example" type="button">Thử một đoạn mẫu</button></div>
+          <div class="editor-tools"><div class="heading-actions"><button id="read-import-button" class="text-button" type="button"><svg><use href="#icon-folder"/></svg>Nhập TXT</button><input id="read-import-file" type="file" accept=".txt,text/plain" hidden><button id="read-copy-text" class="text-button" type="button"><svg><use href="#icon-copy"/></svg>Sao chép</button><button id="read-clear-text" class="text-button" type="button">Xóa nội dung</button></div><span id="read-draft-status" role="status">Bản nháp tự lưu</span></div>
           <label class="sr-only" for="read-text">Văn bản cần chuyển thành giọng nói</label>
           <textarea id="read-text" maxlength="6000" placeholder="Viết câu chuyện, lời nhắn hay bất cứ điều gì bạn muốn nghe…"></textarea>
           <div class="editor-footer"><span>Tiếng Việt và nhiều ngôn ngữ khác</span><span id="text-count">0 / 6.000</span></div>
           <div class="read-settings"><label for="read-mode">Chế độ tạo bản đọc</label><select id="read-mode" aria-describedby="read-mode-hint"><option value="fast">Nhanh</option><option value="balanced" selected>Cân bằng</option><option value="faithful">Ưu tiên giống mẫu</option></select><p id="read-mode-hint">Giữ chi tiết giọng mẫu, giảm thời gian xử lý so với chế độ ưu tiên giống mẫu.</p></div>
-          <div class="editor-action"><span class="subtle-note">Đoạn dài sẽ được đọc lần lượt và ghép thành một file.</span><button id="speak-button" class="button button-primary"><svg><use href="#icon-wave"/></svg>Tạo giọng đọc</button></div>
+          <div class="editor-action"><span class="subtle-note">Đoạn dài được ghép tự động.<br><kbd>Ctrl</kbd> + <kbd>Enter</kbd> để tạo nhanh</span><button id="speak-button" class="button button-primary" title="Ctrl+Enter để tạo giọng đọc"><svg><use href="#icon-wave"/></svg>Tạo giọng đọc</button></div>
         </section>
         <aside class="read-side">
           <section class="panel selected-voice-panel"><div class="panel-heading"><h2>Giọng đang dùng</h2><a href="#library" class="text-button">Đổi giọng ↗</a></div><div id="selected-voice" class="selected-voice"></div><label class="audio-label" for="voice-preview">NGHE GIỌNG MẪU</label><audio id="voice-preview" controls preload="none"></audio></section>
@@ -53,17 +68,62 @@
       </div>
       <section id="read-progress" class="progress-panel" hidden aria-live="polite"><span class="spinner"></span><div><strong id="read-progress-text">Đang chuẩn bị giọng đọc…</strong><p>Lần đầu có thể lâu hơn vì cần nạp mô hình. Bạn có thể chuyển sang mục khác trong khi chờ.</p></div></section>
       <section id="read-result" class="panel result-panel" hidden><div class="result-title"><span class="result-icon"><svg><use href="#icon-check"/></svg></span><div><h2>Bản đọc của bạn đã sẵn sàng</h2><p id="result-detail"></p></div><a id="read-download" class="button button-light" download><svg><use href="#icon-download"/></svg>Tải WAV</a></div><audio id="read-audio" controls preload="metadata"></audio></section>
-      <section class="recent-section"><div class="section-heading"><h2><svg><use href="#icon-clock"/></svg>Những bản đọc gần đây</h2><span>Lưu ngay trên máy</span></div><div id="history-list"></div></section>
+      <section class="recent-section"><div class="section-heading history-heading"><h2><svg><use href="#icon-clock"/></svg>Bản đọc gần đây</h2><div class="heading-actions"><button id="toggle-read-history" class="text-button" type="button" aria-expanded="true" aria-controls="history-list">Thu gọn</button><button id="clear-history" class="history-delete" type="button" disabled><svg><use href="#icon-trash"/></svg>Xóa toàn bộ</button></div></div><div id="history-list"></div></section>
+    </section>
+
+    <section id="page-srt" class="page" aria-labelledby="srt-title">
+      <div class="page-heading"><div><span class="eyebrow">PHỤ ĐỀ &amp; LỒNG TIẾNG</span><h1 id="srt-title">Đọc phụ đề SRT</h1><p>Thêm file, chọn giọng và tạo bản đọc khớp mốc phụ đề.</p></div><span id="srt-backend-status" class="srt-model-status" role="status"><span class="status-dot"></span>Đang kiểm tra kết nối</span></div>
+      <div class="srt-workspace">
+        <div class="srt-main-column">
+          <section class="panel srt-queue-panel" aria-labelledby="srt-queue-title">
+            <div class="panel-heading"><div><h2 id="srt-queue-title">Hàng đợi phụ đề <span id="srt-queue-count" class="srt-count">0</span></h2><p class="srt-section-note">File được xử lý lần lượt với giọng và thiết lập bên cạnh.</p></div><span class="srt-section-step">01</span></div>
+            <input id="srt-upload" type="file" accept=".srt,application/x-subrip" multiple hidden>
+            <div id="srt-dropzone" class="srt-dropzone"><span class="srt-file-symbol"><svg><use href="#icon-subtitles"/></svg></span><div><strong>Kéo thả phụ đề vào đây</strong><p>Chọn nhiều file SRT · mã hóa UTF-8</p></div><button id="srt-add-files" class="button button-light" type="button"><svg><use href="#icon-plus"/></svg>Thêm file SRT</button></div>
+            <p id="srt-upload-status" class="srt-feedback" role="status" aria-live="polite" hidden></p>
+            <div class="srt-queue-tools"><label class="search-field"><svg><use href="#icon-search"/></svg><input id="srt-file-search" type="search" placeholder="Tìm file trong hàng đợi…" aria-label="Tìm file trong hàng đợi"></label><label class="sr-only" for="srt-file-filter">Lọc trạng thái file</label><select id="srt-file-filter"><option value="all">Tất cả trạng thái</option><option value="ready">Cần đọc</option><option value="failed">Có lỗi</option></select></div>
+            <div id="srt-selection-summary" class="srt-selection-summary" aria-live="polite"><span>Chưa có file được chọn</span></div>
+            <div id="srt-queue-list" class="srt-queue-list"><div class="srt-queue-empty">Thêm phụ đề để bắt đầu tạo bản đọc.</div></div>
+            <p id="srt-error" class="srt-feedback srt-error" role="alert" hidden></p>
+            <div id="srt-run-progress" class="srt-run-progress" hidden aria-live="polite"><div class="srt-progress-heading"><strong id="srt-progress-label">Đang chuẩn bị…</strong><span id="srt-progress-detail"></span></div><progress id="srt-progress-bar" max="1" value="0" aria-label="Tiến trình hàng đợi SRT"></progress><p id="srt-run-settings"></p></div>
+            <div class="srt-mobile-selection"><span id="srt-queue-voice">Đang tải giọng…</span><button id="srt-edit-settings" class="text-button" type="button">Đổi thiết lập ↗</button></div>
+            <div class="srt-queue-footer"><p id="srt-queue-hint">Sẵn sàng khi bạn đã thêm file và chọn giọng.</p><div class="srt-run-actions"><button id="srt-stop" class="button button-light" type="button" disabled><svg><use href="#icon-stop"/></svg>Dừng</button><button id="srt-run" class="button button-primary" type="button" title="Ctrl+Enter để chạy" disabled><svg><use href="#icon-wave"/></svg>Chạy hàng đợi</button></div></div>
+          </section>
+          <details id="srt-log-panel" class="srt-log-panel"><summary><span><svg><use href="#icon-text"/></svg>Nhật ký xử lý</span><span id="srt-log-summary">Mốc thời gian · tốc độ · tiến trình</span></summary><pre id="srt-logs" tabindex="0" aria-label="Nhật ký xử lý phụ đề">Nhật ký sẽ xuất hiện khi hàng đợi bắt đầu.</pre></details>
+          <div class="quiet-card srt-timing-card"><svg><use href="#icon-clock"/></svg><div><strong>Giữ nguyên mốc phụ đề</strong><p>Câu ngắn giữ khoảng nghỉ. Câu dài được căn tốc độ để vừa khung, giữ cao độ giọng.</p></div></div>
+        </div>
+        <aside class="srt-control-column" aria-label="Thiết lập bản đọc phụ đề">
+          <section class="panel srt-settings-panel" aria-labelledby="srt-settings-title">
+            <div class="panel-heading"><h2 id="srt-settings-title">Thiết lập bản đọc</h2><span class="srt-section-step">02</span></div>
+            <div class="srt-fields">
+              <div class="srt-field srt-voice-field"><label for="srt-voice">Giọng đọc <a href="#library" class="text-button">Mở thư viện ↗</a></label><select id="srt-voice"><option value="">Đang tải thư viện giọng…</option></select></div>
+              <div class="srt-field srt-output-field"><label for="srt-read-mode">Chế độ tạo giọng</label><select id="srt-read-mode" aria-describedby="srt-mode-hint" disabled><option value="faithful" selected>Ưu tiên giống mẫu</option></select><p id="srt-mode-hint">Dùng đầy đủ âm thanh và lời mẫu với 10 bước xử lý.</p></div>
+              <div id="srt-nano-concurrency-field" class="srt-field"><label for="srt-nano-concurrency">Số câu song song</label><select id="srt-nano-concurrency" aria-describedby="srt-synthesis-hint"><option value="2" selected>2 câu</option><option value="3">3 câu</option><option value="4">4 câu</option></select></div>
+              <div class="srt-field"><label for="srt-format">Định dạng</label><select id="srt-format"><option value="wav">WAV</option><option value="flac">FLAC</option><option value="mp3">MP3</option></select></div>
+            </div>
+            <details class="srt-advanced"><summary>Thiết lập nâng cao <span>Tốc độ · thư mục lưu</span></summary><div class="advanced-body">
+              <div class="srt-field"><label for="srt-speed">Tốc độ tối thiểu <span>0,5–2,0×</span></label><div class="srt-speed-input"><input id="srt-speed" type="number" min="0.5" max="2" step="0.01" value="1" inputmode="decimal" aria-describedby="srt-speed-hint"><span>×</span></div></div>
+              <p id="srt-speed-hint" class="srt-field-note">Mặc định 1×. Câu quá dài có thể cần tăng tốc thêm để vừa khung.</p>
+              <div class="srt-field"><label for="srt-output-directory">Thư mục lưu trên máy</label><input id="srt-output-directory" type="text" spellcheck="false" autocomplete="off" placeholder="Đang tải thư mục…"></div>
+              <p id="srt-synthesis-hint" class="srt-field-note">Sinh song song bằng Nano-vLLM.</p>
+              <p id="srt-engine-hint" class="srt-field-note" role="status" hidden></p>
+            </div></details>
+            <div class="srt-output-summary"><svg><use href="#icon-folder"/></svg><span id="srt-output-summary" title="Thư mục lưu kết quả">Đang tải thư mục…</span><button id="srt-copy-directory" class="text-button" type="button" aria-label="Sao chép đường dẫn thư mục lưu" title="Sao chép đường dẫn"><svg><use href="#icon-copy"/></svg></button></div>
+            <div class="srt-engine-label"><span class="status-dot"></span>Nano-vLLM <span>·</span> Giữ giọng khi căn tốc độ</div>
+          </section>
+          <section class="panel srt-preview-panel"><div class="panel-heading"><h2>Nghe giọng mẫu</h2><svg><use href="#icon-wave"/></svg></div><p id="srt-voice-description" class="srt-voice-description">Chọn một giọng trong thư viện của bạn.</p><audio id="srt-voice-preview" controls preload="none" aria-label="Nghe giọng mẫu dùng cho phụ đề" hidden></audio></section>
+        </aside>
+      </div>
+      <section class="recent-section srt-history-section" aria-labelledby="srt-history-title"><div class="section-heading"><h2 id="srt-history-title"><svg><use href="#icon-clock"/></svg>Kết quả đã tạo <span id="srt-history-count" class="srt-count">0</span></h2><div class="heading-actions"><button id="srt-refresh-history" class="text-button" type="button">Làm mới</button><button id="srt-toggle-history" class="text-button" type="button" aria-expanded="true" aria-controls="srt-history-content">Thu gọn</button></div></div><div id="srt-history-content"><div class="srt-history-tools"><label class="search-field"><svg><use href="#icon-search"/></svg><input id="srt-history-search" type="search" placeholder="Tìm theo tên file hoặc giọng…" aria-label="Tìm kết quả phụ đề"></label></div><div id="srt-history-list"><div class="empty-history">Bản đọc và phụ đề đã xuất sẽ xuất hiện ở đây.</div></div></div></section>
     </section>
 
     <section id="page-library" class="page" aria-labelledby="library-title">
-      <div class="page-heading"><div><span class="eyebrow">MỖI GIỌNG MỘT SẮC THÁI</span><h1 id="library-title">Thư viện giọng của bạn.</h1><p>Nghe thử, chọn giọng yêu thích và bắt đầu một câu chuyện mới.</p></div><a href="#create" class="button button-primary"><svg><use href="#icon-plus"/></svg>Thêm giọng mới</a></div>
-      <div class="library-toolbar"><div class="filter-group" role="group" aria-label="Lọc giọng"><button class="filter active" data-filter="all">Tất cả giọng</button><button class="filter" data-filter="preset">Có sẵn</button><button class="filter" data-filter="created">Của tôi</button></div><label class="search-field"><span aria-hidden="true">⌕</span><input id="voice-search" type="search" placeholder="Tìm giọng theo tên…" aria-label="Tìm giọng theo tên"></label></div>
+      <div class="page-heading"><div><span class="eyebrow">GIỌNG ĐÃ LƯU</span><h1 id="library-title">Thư viện giọng</h1><p>Tìm, nghe thử và dùng lại giọng cho văn bản hoặc phụ đề.</p></div><a href="#create" class="button button-primary"><svg><use href="#icon-plus"/></svg>Thêm giọng mới</a></div>
+      <div class="library-toolbar"><div class="filter-group" role="group" aria-label="Lọc giọng"><button class="filter active" data-filter="all">Tất cả giọng</button><button class="filter" data-filter="preset">Có sẵn</button><button class="filter" data-filter="created">Của tôi</button></div><label class="search-field"><span aria-hidden="true">⌕</span><input id="voice-search" type="search" placeholder="Tìm giọng… ( / )" aria-label="Tìm giọng theo tên"></label></div>
       <div id="voice-grid" class="voice-grid"></div><p class="library-footnote">Các giọng có sẵn được tạo bằng VoxCPM2 và lưu riêng cho tool này. Bạn có thể tạo thêm bất cứ lúc nào.</p>
     </section>
 
     <section id="page-create" class="page" aria-labelledby="create-title">
-      <div class="page-heading"><div><span class="eyebrow">ĐẦY ĐỦ CHẾ ĐỘ CỦA VOXCPM2</span><h1 id="create-title">Tạo giọng theo cách của bạn.</h1><p>Thiết kế giọng mới hoặc sao chép từ âm thanh mẫu. Nghe thử, đặt tên và lưu để dùng lại.</p></div></div>
+      <div class="page-heading"><div><span class="eyebrow">ĐẦY ĐỦ CHẾ ĐỘ CỦA VOXCPM2</span><h1 id="create-title">Tạo giọng mới</h1><p>Thiết kế giọng mới hoặc sao chép từ âm thanh mẫu. Nghe thử, đặt tên và lưu để dùng lại.</p></div></div>
       <div class="create-grid"><form id="design-form" class="panel create-panel">
         <div class="create-section-heading"><label class="field-label" for="reference-upload">Âm thanh tham chiếu <span class="optional">tùy chọn</span></label><span id="creation-mode" class="voice-badge">Thiết kế giọng</span></div>
         <input id="reference-upload" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.webm" hidden>
@@ -89,9 +149,106 @@
         <section class="panel instruction-examples"><span class="eyebrow">THỬ MỘT CHỈ DẪN MẪU</span><button type="button" data-example="gentle"><strong>Nữ nhẹ nhàng, trầm lắng</strong><span>A young girl with a soft, sweet voice…</span></button><button type="button" data-example="relaxed"><strong>Nam thư thái, gần gũi</strong><span>Relaxed young male voice, very casual…</span></button><button type="button" data-example="chinese"><strong>Giọng kể chuyện tiếng Trung</strong><span>中年男性，低沉温暖，语速舒缓…</span></button><p class="field-hint">Bấm để điền chỉ dẫn và văn bản mẫu. Bạn có thể sửa nội dung trước khi tạo.</p></section>
       </aside></div>
     </section>
+    <section id="page-video-subs" class="page" aria-labelledby="video-subs-title">
+      <div class="page-heading"><div><h1 id="video-subs-title">Tách phụ đề video</h1><p>Nhận dạng dòng chữ tiếng Trung trên hình và xuất file SRT.</p></div></div>
+      <section id="video-subs-job" class="panel video-subs-panel video-subs-job" hidden aria-labelledby="video-subs-job-title">
+        <div class="video-subs-job-heading">
+          <div><h2 id="video-subs-job-title">Tiến độ tách phụ đề</h2><p id="video-subs-status" role="status"></p></div>
+          <strong id="video-subs-percent">—</strong>
+        </div>
+        <progress id="video-subs-progress" aria-label="Tiến độ xử lý video"></progress>
+        <dl class="video-subs-metrics">
+          <div><dt>Vị trí video</dt><dd id="video-subs-position">—</dd></div>
+          <div><dt>Thời gian chạy</dt><dd id="video-subs-elapsed">—</dd></div>
+          <div><dt>Còn khoảng</dt><dd id="video-subs-eta">—</dd></div>
+          <div><dt>Tốc độ quét</dt><dd id="video-subs-speed">—</dd></div>
+          <div><dt id="video-subs-frame-label">Khung hình đã quét</dt><dd id="video-subs-frames">—</dd></div>
+          <div><dt>Lượt nhận dạng</dt><dd id="video-subs-ocr-count">—</dd></div>
+          <div><dt>Câu phụ đề</dt><dd id="video-subs-cue-count">—</dd></div>
+        </dl>
+        <div class="video-subs-actions video-subs-job-actions">
+          <label class="video-subs-follow"><input id="video-subs-follow" type="checkbox" checked> Theo vị trí đang quét</label>
+          <button id="video-subs-pause" class="button button-light" type="button" hidden>Tạm dừng</button>
+          <button id="video-subs-resume" class="button button-light" type="button" hidden>Tiếp tục lượt tách</button>
+          <a id="video-subs-download" class="button button-primary" download hidden>Tải SRT</a>
+          <a id="video-subs-review" class="button button-light" download hidden>Tải các câu cần kiểm tra</a>
+        </div>
+        <figure id="video-subs-monitor" class="video-subs-monitor" hidden>
+          <div id="video-subs-scan-picture" class="video-subs-frame" hidden>
+            <img id="video-subs-scan-image" alt="Khung hình video tại vị trí tool đã quét">
+            <div id="video-subs-scan-roi" class="video-subs-roi" hidden></div>
+          </div>
+          <figcaption>
+            <span id="video-subs-scan-time">Đang đợi khung hình…</span>
+            <p id="video-subs-current-text" lang="zh" hidden></p>
+          </figcaption>
+        </figure>
+      </section>
+      <form id="video-subs-form" class="panel video-subs-panel">
+        <div id="video-subs-drop" class="video-subs-drop">
+          <svg aria-hidden="true"><use href="#icon-folder"/></svg>
+          <div><strong>Kéo video vào đây</strong><span>hoặc chọn một file trên máy</span></div>
+          <input id="video-subs-file" type="file" accept="video/*,.mkv,.ts,.mts,.m2ts,.flv,.wmv,.avi" hidden>
+          <button id="video-subs-pick" type="button" class="button button-light">Chọn video</button>
+        </div>
+        <details id="video-subs-local" class="video-subs-details">
+          <summary>Mở bằng đường dẫn trên máy</summary>
+          <p class="field-hint">Dùng cho video nặng để phát và quét trực tiếp từ ổ đĩa.</p>
+          <label class="sr-only" for="video-subs-path">Đường dẫn video trên máy</label>
+          <div class="video-subs-path-row">
+            <input id="video-subs-path" type="text" placeholder="C:\Videos\video.mp4">
+            <button id="video-subs-open" class="button button-light" type="button">Mở video</button>
+          </div>
+        </details>
+        <div id="video-subs-editor" class="video-subs-editor" hidden>
+          <div class="video-subs-source">
+            <strong id="video-subs-name"></strong>
+            <button id="video-subs-clear" class="text-button" type="button">Bỏ video</button>
+          </div>
+          <p id="video-subs-source-note" class="field-hint" hidden>Tool sẽ chép tạm file đã chọn vào ổ đĩa khi cần đọc bằng OCR.</p>
+          <p id="video-subs-playback-status" class="field-hint" role="status" hidden></p>
+          <div id="video-subs-frame" class="video-subs-frame" hidden>
+            <video id="video-subs-video" aria-label="Xem video nguồn" controls playsinline preload="metadata" hidden></video>
+            <img id="video-subs-image" alt="Khung hình video để khoanh vùng phụ đề" draggable="false" hidden>
+            <div id="video-subs-roi" class="video-subs-roi" hidden></div>
+            <div id="video-subs-canvas" class="video-subs-canvas" hidden></div>
+          </div>
+          <div class="video-subs-actions">
+            <button id="video-subs-back" type="button" class="button button-light" title="Lùi 5 giây" hidden>−5 giây</button>
+            <button id="video-subs-forward" type="button" class="button button-light" title="Tiến 5 giây" hidden>+5 giây</button>
+            <label class="sr-only" for="video-subs-time">Thời điểm theo giờ, phút, giây</label>
+            <input id="video-subs-time" type="text" value="00:00:00" placeholder="00:00:00" autocomplete="off">
+            <button id="video-subs-seek" type="button" class="button button-light" hidden>Đến mốc</button>
+            <button id="video-subs-preview" type="button" class="button button-light" hidden>Xem ảnh tại mốc</button>
+            <button id="video-subs-select" type="button" class="button button-light" aria-pressed="false" disabled>Khoanh vùng phụ đề</button>
+            <button id="video-subs-reset" type="button" class="text-button" hidden>Xóa vùng khoanh</button>
+          </div>
+          <p id="video-subs-selection" class="field-hint" role="status">Tua đến đoạn có chữ, rồi khoanh sát chiều cao dòng phụ đề.</p>
+          <div id="video-subs-upload" class="video-subs-upload" hidden>
+            <label id="video-subs-upload-status" for="video-subs-upload-progress">Đang chép video vào tool</label>
+            <progress id="video-subs-upload-progress" max="1"></progress>
+            <button id="video-subs-upload-cancel" class="text-button" type="button">Hủy chép</button>
+          </div>
+        </div>
+        <details class="video-subs-details">
+          <summary>Lọc chữ cố định</summary>
+          <label class="toggle-row"><input id="video-subs-bright" type="checkbox"><span><strong>Chỉ nhận nét chữ sáng</strong><small>Dùng khi phụ đề trắng và chữ cố định mờ hơn rõ rệt.</small></span></label>
+          <label class="field-label" for="video-subs-ignore">Chữ cố định cần bỏ qua</label>
+          <textarea id="video-subs-ignore" rows="2" maxlength="2048" placeholder="Mỗi dòng chữ cần bỏ qua trên một dòng riêng"></textarea>
+        </details>
+        <details class="video-subs-details">
+          <summary>Tùy chọn nhận dạng</summary>
+          <label class="toggle-row"><input id="video-subs-outlined" type="checkbox"><span><strong>Dòng trắng viền đen ở giữa</strong><small>Khoanh sát chiều cao dòng chữ và chừa đủ bề ngang cho câu dài. Tool ưu tiên dòng căn giữa để lọc chữ hai bên.</small></span></label>
+          <label class="toggle-row"><input id="video-subs-detailed" type="checkbox"><span><strong>Phóng to mọi ảnh OCR</strong><small>Dùng với chữ rất nhỏ. Mặc định tool chỉ phóng thêm khi kết quả yếu hoặc trống.</small></span></label>
+        </details>
+        <button id="video-subs-run" class="button button-primary" type="submit" disabled>Bắt đầu tách phụ đề</button>
+      </form>
+    </section>
     <footer class="page-footer"><span>GIỌNG NHÀ</span><span>Giữ lại một giọng. Kể thêm nhiều điều.</span><span>Âm thanh tạo bằng AI</span></footer>
   </main>
   <div id="toast" class="toast" role="status" hidden></div>
-  <template id="voice-card-template"><article class="voice-card"><div class="voice-card-top"><div class="voice-avatar"><svg><use href="#icon-wave"/></svg></div><span class="voice-badge"></span></div><h2 class="voice-name"></h2><p class="voice-description"></p><audio controls preload="metadata" aria-label="Nghe giọng mẫu"></audio><div class="voice-card-footer"><span class="voice-duration"></span><button class="button button-light choose-voice">Dùng giọng này <svg><use href="#icon-arrow"/></svg></button></div></article></template>
+  <dialog id="delete-voice-dialog" class="confirm-dialog" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-description"><h2 id="delete-dialog-title">Xóa giọng đã tạo?</h2><p id="delete-dialog-description">Bạn muốn xóa <strong id="delete-voice-name"></strong> khỏi thư viện?</p><p class="dialog-note">Các bản đọc đã tạo bằng giọng này vẫn được giữ lại.</p><p id="delete-voice-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="cancel-delete-voice" class="button button-light" type="button" autofocus>Giữ lại</button><button id="confirm-delete-voice" class="button button-danger" type="button">Xóa giọng</button></div></dialog>
+  <dialog id="delete-history-dialog" class="confirm-dialog" aria-labelledby="delete-history-title" aria-describedby="delete-history-description"><h2 id="delete-history-title">Xóa bản đọc?</h2><p id="delete-history-description"></p><p class="dialog-note">Nội dung lịch sử và file WAV tương ứng sẽ bị xóa khỏi tool. Các giọng đã lưu vẫn được giữ nguyên. Thao tác này không thể hoàn tác.</p><p id="delete-history-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="cancel-delete-history" class="button button-light" type="button" autofocus>Giữ lại</button><button id="confirm-delete-history" class="button button-danger" type="button">Xóa bản đọc</button></div></dialog>
+  <template id="voice-card-template"><article class="voice-card"><div class="voice-card-top"><div class="voice-avatar"><svg><use href="#icon-wave"/></svg></div><div class="voice-card-tools"><span class="voice-badge"></span><button class="delete-voice" type="button" hidden><svg><use href="#icon-trash"/></svg><span>Xóa giọng</span></button></div></div><h2 class="voice-name"></h2><p class="voice-description"></p><audio controls preload="metadata" aria-label="Nghe giọng mẫu"></audio><div class="voice-card-footer"><span class="voice-duration"></span><button class="button button-light choose-voice">Dùng giọng này <svg><use href="#icon-arrow"/></svg></button></div></article></template>
 </body>
 </html>
